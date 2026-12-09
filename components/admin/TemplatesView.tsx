@@ -69,6 +69,9 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'all' | 'meta_approved' | 'meta_pending' | 'quick_reply'>('all');
   const [metaTemplates, setMetaTemplates] = useState<MetaTemplate[]>([]);
+  const [wabaId, setWabaId] = useState<string>(
+    process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_ACCOUNT_ID || '479847545221049'
+  );
   const [isLoadingMeta, setIsLoadingMeta] = useState<boolean>(true);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
@@ -195,6 +198,9 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
     try {
       const res = await fetch('/api/admin/templates');
       const data = await res.json();
+      if (data.wabaId) {
+        setWabaId(data.wabaId);
+      }
       if (data.success && Array.isArray(data.templates)) {
         setMetaTemplates(data.templates);
       } else {
@@ -411,7 +417,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
 
         <div className="text-[11px] text-[#55776d] flex items-center gap-1.5 font-mono tabular-nums">
           <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a]"></span>
-          <span>WABA ID: 479847545221049</span>
+          <span>WABA ID: {wabaId}</span>
         </div>
       </div>
 

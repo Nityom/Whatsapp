@@ -769,7 +769,9 @@ export default function AdminDashboardPage() {
               <div className="p-4 rounded-xl bg-[#f8faf8] border border-[#dbe9e0] flex items-center justify-between">
                 <div>
                   <p className="font-bold text-[#173d37]">WhatsApp Cloud API</p>
-                  <p className="text-[#55776d] mt-0.5">Meta Graph API v21.0 • WABA ID: 479847545221049</p>
+                  <p className="text-[#55776d] mt-0.5">
+                    Meta Graph API v21.0 • WABA ID: {process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_ACCOUNT_ID || '479847545221049'}
+                  </p>
                 </div>
                 <span className="px-2.5 py-1 rounded-full bg-[#eaf5ef] text-[#176e56] font-bold border border-[#c2e4cf]">
                   Connected ✓
