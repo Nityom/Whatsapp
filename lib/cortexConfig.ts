@@ -126,7 +126,7 @@ export const BOT_TAGLINE = process.env.BOT_TAGLINE || "Healthcare WhatsApp AI & 
 /**
  * Standard Default Welcome Message (Strictly adhering to Section 15 of System Prompt, numbered 1-9 for easy access)
  */
-export const DEFAULT_WELCOME_MESSAGE = `Welcome to Svaasth Connect 👋
+export const DEFAULT_WELCOME_MESSAGE = `Welcome to ${BOT_NAME} 👋
 Please choose your language / कृपया भाषा चुनें / कृपया भाषा निवडा:
 
 1️⃣ English
