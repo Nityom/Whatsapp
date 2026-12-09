@@ -6,6 +6,7 @@
 
 import crypto from "crypto";
 import {
+  BOT_NAME,
   CORTEX_HOSPITAL_CONFIG,
   DoctorInfo,
 } from "./cortexConfig";
@@ -402,7 +403,7 @@ export function parseDateInput(input: string): string | null {
    ========================================================================= */
 
 export function languagePrompt(): string {
-  return `👋 *Welcome to Svaasth Connect*\n\nPlease select your preferred language / भाषा चुनें:`;
+  return `👋 *Welcome to ${BOT_NAME}*\n\nPlease select your preferred language / भाषा चुनें:`;
 }
 
 export function languageButtons(): WhatsAppInteractive {
@@ -419,14 +420,14 @@ export function languageButtons(): WhatsAppInteractive {
 
 export function mainMenu(language: string): string {
   if (language === "hi") {
-    return `🏥 *Svaasth Connect*\nनमस्ते! 👋 मैं आपका डिजिटल अस्पताल सहायक हूँ।\n\nकृपया नीचे दिए गए मेनू से विकल्प चुनें:`;
+    return `🏥 *${BOT_NAME}*\nनमस्ते! 👋 मैं आपका डिजिटल अस्पताल सहायक हूँ।\n\nकृपया नीचे दिए गए मेनू से विकल्प चुनें:`;
   }
 
   if (language === "mr") {
-    return `🏥 *Svaasth Connect*\nनमस्कार! 👋 मी आपला डिजिटल हॉस्पिटल सहाय्यक आहे.\n\nकृपया खालील मेनूमधून पर्याय निवडा:`;
+    return `🏥 *${BOT_NAME}*\nनमस्कार! 👋 मी आपला डिजिटल हॉस्पिटल सहाय्यक आहे.\n\nकृपया खालील मेनूमधून पर्याय निवडा:`;
   }
 
-  return `🏥 *Svaasth Connect*\nHello! 👋 I am your virtual hospital assistant.\n\nPlease choose an option from the menu below:`;
+  return `🏥 *${BOT_NAME}*\nHello! 👋 I am your virtual hospital assistant.\n\nPlease choose an option from the menu below:`;
 }
 
 export function menuList(language: string): WhatsAppInteractive {
@@ -473,10 +474,10 @@ export function menuList(language: string): WhatsAppInteractive {
       ];
 
   const bodyText = isHi
-    ? "🏥 Svaasth Connect\nकृपया नीचे दी गई सेवाओं में से कोई एक चुनें:"
+    ? `🏥 ${BOT_NAME}\nकृपया नीचे दी गई सेवाओं में से कोई एक चुनें:`
     : isMr
-    ? "🏥 Svaasth Connect\nकृपया खालील सेवांपैकी एक पर्याय निवडा:"
-    : "🏥 Svaasth Connect\nPlease choose a service from the options below:";
+    ? `🏥 ${BOT_NAME}\nकृपया खालील सेवांपैकी एक पर्याय निवडा:`
+    : `🏥 ${BOT_NAME}\nPlease choose a service from the options below:`;
 
   const buttonTitle = isHi ? "सेवाएं चुनें" : isMr ? "पर्याय निवडा" : "Select Service";
 
@@ -598,9 +599,9 @@ export async function handleConversationTurn(
       return {
         text: inLanguage(
           activeLang,
-          `🤖 *AI Assistant Resumed*\n\nWelcome back to Svaasth Connect! How can I help you today?\n\nType *Menu* to see available options.`,
-          `🤖 *AI सहायक पुनः सक्रिय*\n\nस्वास्थ कनेक्ट में आपका स्वागत है! मैं आपकी क्या सहायता कर सकता हूँ?\n\nउपलब्ध विकल्प देखने के लिए *Menu* लिखें।`,
-          `🤖 *AI सहाय्यक पुन्हा सुरू झाला*\n\nस्वास्थ कनेक्ट मध्ये आपले स्वागत आहे! मी आपल्याला कशी मदत करू शकतो?\n\nपुन्हा मेनू पाहण्यासाठी *Menu* पाठवा.`
+          `🤖 *AI Assistant Resumed*\n\nWelcome back to ${BOT_NAME}! How can I help you today?\n\nType *Menu* to see available options.`,
+          `🤖 *AI सहायक पुनः सक्रिय*\n\n${BOT_NAME} में आपका स्वागत है! मैं आपकी क्या सहायता कर सकता हूँ?\n\nउपलब्ध विकल्प देखने के लिए *Menu* लिखें।`,
+          `🤖 *AI सहाय्यक पुन्हा सुरू झाला*\n\n${BOT_NAME} मध्ये आपले स्वागत आहे! मी आपल्याला कशी मदत करू शकतो?\n\nपुन्हा मेनू पाहण्यासाठी *Menu* पाठवा.`
         ),
         interactive: menuList(activeLang),
         nextStep: "IDLE",
@@ -864,9 +865,9 @@ export async function handleConversationTurn(
     return {
       text: inLanguage(
         lang,
-        `☎️ *Connecting to Svaasth Hospital Reception*\n\nOur receptionist will be happy to assist you directly!\n\n🏥 *Reception Helplines:*\n📞 Landline: *07152-255795*\n📱 Mobile / WhatsApp: *+91 9373280505*\n⏰ Timings: 10:00 AM – 1:00 PM & 6:00 PM – 8:00 PM\n\nWe have transferred your chat context to the front desk.\nAutomated messages are now paused so staff can assist you.\n\n_(Type *#bot* whenever you wish to resume virtual assistance.)_`,
-        `☎️ *Svaasth Hospital रिसेप्शन से संपर्क*\n\nहमारे रिसेप्शनिस्ट आपकी सीधी सहायता करेंगे!\n\n🏥 *हेल्पलाइन नंबर:*\n📞 लैंडलाइन: *07152-255795*\n📱 मोबाइल / WhatsApp: *+91 9373280505*\n⏰ समय: सुबह 10:00 – दोपहर 1:00 व शाम 6:00 – रात 8:00\n\nआपकी चैट रिसेप्शन को भेज दी गई है। ऑटोमेटेड संदेश रोक दिए गए हैं ताकि स्टाफ आपकी सहायता कर सके।\n\n_(वर्चुअल असिस्टेंट पुनः शुरू करने के लिए *#bot* लिखें।)_`,
-        `☎️ *Svaasth Hospital रिसेप्शनशी संपर्क*\n\nआमचे रिसेप्शनिस्ट आपल्याला थेट मदत करतील!\n\n🏥 *हेल्पलाइन क्रमांक:*\n📞 लँडलाइन: *07152-255795*\n📱 मोबाइल / WhatsApp: *+91 9373280505*\n⏰ वेळ: सकाळी 10:00 ते दुपारी 1:00 आणि संध्याकाळी 6:00 ते रात्री 8:00\n\nआपले संभाषण फ्रंट डेस्ककडे पाठवले आहे. ऑटोमेटेड संदेश थांबवले आहेत.\n\n_(पुन्हा व्हर्च्युअल असिस्टंट सुरू करण्यासाठी *#bot* लिहा.)_`
+        `☎️ *Connecting to ${CORTEX_HOSPITAL_CONFIG.name} Reception*\n\nOur receptionist will be happy to assist you directly!\n\n🏥 *Reception Helplines:*\n📞 Landline: *07152-255795*\n📱 Mobile / WhatsApp: *+91 9373280505*\n⏰ Timings: 10:00 AM – 1:00 PM & 6:00 PM – 8:00 PM\n\nWe have transferred your chat context to the front desk.\nAutomated messages are now paused so staff can assist you.\n\n_(Type *#bot* whenever you wish to resume virtual assistance.)_`,
+        `☎️ *${CORTEX_HOSPITAL_CONFIG.name} रिसेप्शन से संपर्क*\n\nहमारे रिसेप्शनिस्ट आपकी सीधी सहायता करेंगे!\n\n🏥 *हेल्पलाइन नंबर:*\n📞 लैंडलाइन: *07152-255795*\n📱 मोबाइल / WhatsApp: *+91 9373280505*\n⏰ समय: सुबह 10:00 – दोपहर 1:00 व शाम 6:00 – रात 8:00\n\nआपकी चैट रिसेप्शन को भेज दी गई है। ऑटोमेटेड संदेश रोक दिए गए हैं ताकि स्टाफ आपकी सहायता कर सके।\n\n_(वर्चुअल असिस्टेंट पुनः शुरू करने के लिए *#bot* लिखें।)_`,
+        `☎️ *${CORTEX_HOSPITAL_CONFIG.name} रिसेप्शनशी संपर्क*\n\nआमचे रिसेप्शनिस्ट आपल्याला थेट मदत करतील!\n\n🏥 *हेल्पलाइन क्रमांक:*\n📞 लँडलाइन: *07152-255795*\n📱 मोबाइल / WhatsApp: *+91 9373280505*\n⏰ वेळ: सकाळी 10:00 ते दुपारी 1:00 आणि संध्याकाळी 6:00 ते रात्री 8:00\n\nआपले संभाषण फ्रंट डेस्ककडे पाठवले आहे. ऑटोमेटेड संदेश थांबवले आहेत.\n\n_(पुन्हा व्हर्च्युअल असिस्टंट सुरू करण्यासाठी *#bot* लिहा.)_`
       ),
       nextStep: "HANDED_OVER",
       updatedContext: {
@@ -3251,10 +3252,10 @@ async function handleConsentQuery(
     text: inLanguage(
       lang,
       process.env.DISABLE_1H_REMINDER === "true"
-        ? `📋 *PATIENT CONSENT & DATA PRIVACY (ABDM)*\n\n🏥 *Svaasth Connect – Cortex Hospital*\n\n✅ *Digital Healthcare Consent:*\nBy interacting with Svaasth Connect, you give informed consent to receive:\n1. 🎫 OPD tokens & appointment confirmations\n2. 💊 Official signed digital prescriptions & lab reports\n3. 🧾 Billing estimates & payment receipts\n\n🔒 *Privacy & Security:*\n• Your health data is strictly encrypted and shared only with consulting doctors and authorized hospital staff.\n• We adhere to the Telemedicine Practice Guidelines and Digital Personal Data Protection (DPDP) Act.\n\nType *Menu* to return to the main services.`
-        : `📋 *PATIENT CONSENT & DATA PRIVACY (ABDM)*\n\n🏥 *Svaasth Connect – Cortex Hospital*\n\n✅ *Digital Healthcare Consent:*\nBy interacting with Svaasth Connect, you give informed consent to receive:\n1. 🎫 OPD tokens & appointment confirmations\n2. ⏰ 1-hour appointment reminders\n3. 💊 Official signed digital prescriptions & lab reports\n4. 🧾 Billing estimates & payment receipts\n\n🔒 *Privacy & Security:*\n• Your health data is strictly encrypted and shared only with consulting doctors and authorized hospital staff.\n• We adhere to the Telemedicine Practice Guidelines and Digital Personal Data Protection (DPDP) Act.\n\nType *Menu* to return to the main services.`,
-      `📋 *डिजिटल स्वास्थ्य सहमति और डेटा गोपनीयता (ABDM)*\n\n🏥 *Svaasth Connect – Cortex Hospital*\n\n✅ *सहमति विवरण:*\nSvaasth Connect का उपयोग करने पर आप WhatsApp पर निम्नलिखित प्राप्त करने की सहमति देते हैं:\n1. 🎫 OPD टोकन और अपॉइंटमेंट रसीद\n2. ⏰ 1 घंटे पूर्व अपॉइंटमेंट रिमाइंडर\n3. 💊 डिजिटल प्रिस्क्रिप्शन और जांच रिपोर्ट\n4. 🧾 बिलिंग विवरण और रसीद\n\n🔒 *डेटा सुरक्षा:*\nआपका डेटा पूरी तरह सुरक्षित है और केवल अधिकृत डॉक्टरों के साथ साझा किया जाता है।\n\nवापस जाने के लिए *Menu* लिखें।`,
-      `📋 *रुग्ण संमती आणि डेटा गोपनीयता (ABDM)*\n\n🏥 *Svaasth Connect – Cortex Hospital*\n\n✅ *डिजिटल संमती तपशील:*\nSvaasth Connect वापरताना आपण WhatsApp वर खालील गोष्टी मिळवण्यास संमती देता:\n1. 🎫 OPD टोकन आणि अपॉइंटमेंट पावती\n2. ⏰ 1 तास आधी अपॉइंटमेंट रिमाइंडर\n3. 💊 डिजिटल प्रिस्क्रिप्शन आणि रिपोर्ट्स\n4. 🧾 बिलिंग तपशील\n\n🔒 *सुरक्षा:*\nआपली माहिती पूर्णपणे सुरक्षित असून फक्त तपासणी करणाऱ्या डॉक्टरांकडेच उपलब्ध असते.\n\nमुख्य मेनूसाठी *Menu* पाठवा.`
+        ? `📋 *PATIENT CONSENT & DATA PRIVACY (ABDM)*\n\n🏥 *${CORTEX_HOSPITAL_CONFIG.name}*\n\n✅ *Digital Healthcare Consent:*\nBy interacting with ${BOT_NAME}, you give informed consent to receive:\n1. 🎫 OPD tokens & appointment confirmations\n2. 💊 Official signed digital prescriptions & lab reports\n3. 🧾 Billing estimates & payment receipts\n\n🔒 *Privacy & Security:*\n• Your health data is strictly encrypted and shared only with consulting doctors and authorized hospital staff.\n• We adhere to the Telemedicine Practice Guidelines and Digital Personal Data Protection (DPDP) Act.\n\nType *Menu* to return to the main services.`
+        : `📋 *PATIENT CONSENT & DATA PRIVACY (ABDM)*\n\n🏥 *${CORTEX_HOSPITAL_CONFIG.name}*\n\n✅ *Digital Healthcare Consent:*\nBy interacting with ${BOT_NAME}, you give informed consent to receive:\n1. 🎫 OPD tokens & appointment confirmations\n2. ⏰ 1-hour appointment reminders\n3. 💊 Official signed digital prescriptions & lab reports\n4. 🧾 Billing estimates & payment receipts\n\n🔒 *Privacy & Security:*\n• Your health data is strictly encrypted and shared only with consulting doctors and authorized hospital staff.\n• We adhere to the Telemedicine Practice Guidelines and Digital Personal Data Protection (DPDP) Act.\n\nType *Menu* to return to the main services.`,
+      `📋 *डिजिटल स्वास्थ्य सहमति और डेटा गोपनीयता (ABDM)*\n\n🏥 *${CORTEX_HOSPITAL_CONFIG.name}*\n\n✅ *सहमति विवरण:*\n${BOT_NAME} का उपयोग करने पर आप WhatsApp पर निम्नलिखित प्राप्त करने की सहमति देते हैं:\n1. 🎫 OPD टोकन और अपॉइंटमेंट रसीद\n2. 💊 डिजिटल प्रिस्क्रिप्शन और जांच रिपोर्ट\n3. 🧾 बिलिंग विवरण और रसीद\n\n🔒 *डेटा सुरक्षा:*\nआपका डेटा पूरी तरह सुरक्षित है और केवल अधिकृत डॉक्टरों के साथ साझा किया जाता है।\n\nवापस जाने के लिए *Menu* लिखें।`,
+      `📋 *रुग्ण संमती आणि डेटा गोपनीयता (ABDM)*\n\n🏥 *${CORTEX_HOSPITAL_CONFIG.name}*\n\n✅ *डिजिटल संमती तपशील:*\n${BOT_NAME} वापरताना आपण WhatsApp वर खालील गोष्टी मिळवण्यास संमती देता:\n1. 🎫 OPD टोकन आणि अपॉइंटमेंट पावती\n2. 💊 डिजिटल प्रिस्क्रिप्शन आणि रिपोर्ट्स\n3. 🧾 बिलिंग तपशील\n\n🔒 *सुरक्षा:*\nआपली माहिती पूर्णपणे सुरक्षित असून फक्त तपासणी करणाऱ्या डॉक्टरांकडेच उपलब्ध असते.\n\nमुख्य मेनूसाठी *Menu* पाठवा.`
     ),
     nextStep: "IDLE",
     updatedContext: {
@@ -3458,9 +3459,9 @@ async function displayAppointmentsForPatient(
   return {
     text: inLanguage(
       lang,
-      `📋 *Appointments – Svaasth Connect:*\n\n${apptList}\n\nPlease choose an action below:`,
-      `📋 *Svaasth Connect में आपकी अपॉइंटमेंट:*\n\n${apptList}\n\nकृपया नीचे विकल्प चुनें:`,
-      `📋 *Svaasth Connect मधील अपॉइंटमेंट्स:*\n\n${apptList}\n\nकृपया खालील पर्याय निवडा:`
+      `📋 *Appointments – ${BOT_NAME}:*\n\n${apptList}\n\nPlease choose an action below:`,
+      `📋 *${BOT_NAME} में आपकी अपॉइंटमेंट:*\n\n${apptList}\n\nकृपया नीचे विकल्प चुनें:`,
+      `📋 *${BOT_NAME} मधील अपॉइंटमेंट्स:*\n\n${apptList}\n\nकृपया खालील पर्याय निवडा:`
     ),
     nextStep: "IDLE",
     interactive: {
