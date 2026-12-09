@@ -311,7 +311,14 @@ export async function createPatient(data: {
   whatsapp_number?: string;
 }): Promise<{ id: string; reference_number?: string }> {
   const client = getCortexConvexClient();
-  const id = (await client.mutation("patients:create" as any, data)) as string;
+  let id: string;
+  try {
+    id = (await client.mutation("patients:create" as any, data)) as string;
+  } catch (err) {
+    console.warn("[Cortex PMS] patients:create primary failed, retrying core fields:", err);
+    const { whatsapp_number: _wa, email: _em, ...coreData } = data;
+    id = (await client.mutation("patients:create" as any, coreData)) as string;
+  }
 
   // Fetch created patient to get generated reference_number (CRX...)
   try {
@@ -541,63 +548,65 @@ export async function bookAppointment(data: {
 }): Promise<string> {
   const client = getCortexConvexClient();
   const cleanPhone = normalizePhone(data.phone);
-  const cleanAge = data.age !== undefined && data.age !== null ? String(data.age).replace(/\D/g, '') || String(data.age) : undefined;
+  const ageDigits =
+    data.age !== undefined && data.age !== null ? String(data.age).replace(/\D/g, "") : "";
+  const cleanAgeStr =
+    ageDigits || (data.age !== undefined && data.age !== null ? String(data.age) : undefined);
+  const numericAge = ageDigits ? Number(ageDigits) : undefined;
 
-  let appointmentId: string;
-  try {
-    appointmentId = (await client.mutation("appointments:create" as any, {
-      name: data.name,
-      phone: cleanPhone || data.phone,
-      age: cleanAge,
-      address: data.address || "Wardha",
-      date: data.date,
-      time: data.time,
-      doctor_name: data.doctor_name || "Dr. Vipeen Raut",
-      duration_minutes: data.duration_minutes || 15,
-      dental_problem: data.dental_problem || "General Consultation",
-      status: "CONFIRMED",
-      notes: data.notes || "Booked via WhatsApp Virtual Assistant",
-      is_offline: false,
-    })) as string;
-  } catch (createErr: any) {
-    const errMsg = String(createErr?.message || "");
-    if (errMsg.includes("already booked")) {
-      throw new Error("SLOT_ALREADY_BOOKED");
-    }
+  const basePayload = {
+    name: data.name,
+    phone: cleanPhone || data.phone,
+    address: data.address || "Wardha",
+    date: data.date,
+    time: data.time,
+    doctor_name: data.doctor_name || "Dr. Vipeen Raut",
+    duration_minutes: data.duration_minutes || 15,
+    dental_problem: data.dental_problem || "General Consultation",
+    notes: data.notes || "Booked via WhatsApp Virtual Assistant",
+    is_offline: false,
+  };
 
-    // Fallback if status not accepted in create args on older deployment
+  const candidates: Array<{ payload: Record<string, any>; setStatusAfter?: boolean }> = [
+    { payload: { ...basePayload, age: cleanAgeStr, status: "CONFIRMED" } },
+    ...(numericAge !== undefined && !isNaN(numericAge)
+      ? [{ payload: { ...basePayload, age: numericAge, status: "CONFIRMED" } }]
+      : []),
+    { payload: { ...basePayload, age: cleanAgeStr }, setStatusAfter: true },
+    ...(numericAge !== undefined && !isNaN(numericAge)
+      ? [{ payload: { ...basePayload, age: numericAge }, setStatusAfter: true }]
+      : []),
+    { payload: { ...basePayload, status: "CONFIRMED" } },
+  ];
+
+  let lastErr: any;
+  for (const candidate of candidates) {
     try {
-      appointmentId = (await client.mutation("appointments:create" as any, {
-        name: data.name,
-        phone: cleanPhone || data.phone,
-        age: cleanAge,
-        address: data.address || "Wardha",
-        date: data.date,
-        time: data.time,
-        doctor_name: data.doctor_name || "Dr. Vipeen Raut",
-        duration_minutes: data.duration_minutes || 15,
-        dental_problem: data.dental_problem || "General Consultation",
-        notes: data.notes || "Booked via WhatsApp Virtual Assistant",
-        is_offline: false,
-      })) as string;
+      const appointmentId = (await client.mutation(
+        "appointments:create" as any,
+        candidate.payload
+      )) as string;
 
-      try {
-        await client.mutation("appointments:update" as any, {
-          id: appointmentId,
-          status: "CONFIRMED",
-        });
-      } catch {}
-    } catch (fallbackErr: any) {
-      const fallbackMsg = String(fallbackErr?.message || "");
-      if (fallbackMsg.includes("already booked")) {
+      if (candidate.setStatusAfter) {
+        try {
+          await client.mutation("appointments:update" as any, {
+            id: appointmentId,
+            status: "CONFIRMED",
+          });
+        } catch {}
+      }
+      return appointmentId;
+    } catch (err: any) {
+      const errMsg = String(err?.message || "");
+      if (errMsg.includes("already booked")) {
         throw new Error("SLOT_ALREADY_BOOKED");
       }
-      console.error("[Cortex PMS] appointments:create fallback failed:", fallbackErr);
-      throw new Error("BOOKING_FAILED");
+      lastErr = err;
     }
   }
 
-  return appointmentId;
+  console.error("[Cortex PMS] appointments:create all fallbacks failed:", lastErr);
+  throw new Error("BOOKING_FAILED");
 }
 
 export async function cancelAppointment(appointmentId: string): Promise<boolean> {
