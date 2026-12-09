@@ -608,6 +608,7 @@ export async function cancelAppointment(appointmentId: string): Promise<boolean>
       status: "CANCELLED",
       notes: "Cancelled via WhatsApp Virtual Assistant",
     });
+    await updateOpdQueueItemStatus(`appointment_${appointmentId}`, "Cancelled");
     return true;
   } catch (err) {
     console.error("[Cortex PMS] cancelAppointment error:", err);
@@ -980,29 +981,29 @@ export interface OpdQueueRecord {
   time: string;
 }
 
+/** Convert an ISO timestamp (or YYYY-MM-DD) into IST YYYY-MM-DD */
+function toIstDateString(isoOrDate?: string): string {
+  if (!isoOrDate) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrDate.trim())) return isoOrDate.trim();
+  const parsed = new Date(isoOrDate);
+  if (isNaN(parsed.getTime())) return isoOrDate.split("T")[0];
+  return parsed.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
 /** Calculate the next sequential 2-digit daily token number (01, 02...) per doctor on a given date atomically (Phase 1: Issue 8) */
 export async function calculateNextDailyToken(doctorName: string, dateStr: string): Promise<string> {
-  try {
-    const localConvex = getLocalConvexClient();
-    const token = await localConvex.mutation(api.sessions.issueAtomicDailyToken, {
-      doctorName: doctorName || "Dr. Vipeen Raut",
-      date: dateStr,
-    });
-    if (token) return token;
-  } catch (convErr) {
-    console.warn("[Atomic Token Server Fallback]", convErr);
-  }
+  let maxPmsToken = 0;
 
   try {
     const client = getCortexConvexClient();
     const existingTokens: number[] = [];
     const targetDocKey = (doctorName || "").toLowerCase().replace(/l+/g, "l");
 
-    // 1. Check opd_queue table for this doctor on this date
+    // 1. Check live Cortex-Admin opd_queue table for this doctor on this IST date
     const queue = (await client.query("opd_queue:list" as any, {})) as any[];
     if (Array.isArray(queue)) {
       const matching = queue.filter((q) => {
-        const itemDate = (q.registeredAt || "").split("T")[0];
+        const itemDate = toIstDateString(q.registeredAt);
         const qDoc = (q.doctor || "").toLowerCase().replace(/l+/g, "l");
         const docMatch = qDoc.includes(targetDocKey) || targetDocKey.includes(qDoc);
         return itemDate === dateStr && docMatch;
@@ -1031,12 +1032,26 @@ export async function calculateNextDailyToken(doctorName: string, dateStr: strin
       });
     }
 
-    const nextToken = existingTokens.length > 0 ? Math.max(...existingTokens) + 1 : 1;
-    return String(nextToken).padStart(2, "0");
+    if (existingTokens.length > 0) {
+      maxPmsToken = Math.max(...existingTokens);
+    }
   } catch (err) {
-    console.error("[Cortex PMS] calculateNextDailyToken error:", err);
+    console.error("[Cortex PMS] calculateNextDailyToken PMS lookup error:", err);
   }
-  return "01";
+
+  try {
+    const localConvex = getLocalConvexClient();
+    const token = await localConvex.mutation(api.sessions.issueAtomicDailyToken, {
+      doctorName: doctorName || "Dr. Vipeen Raut",
+      date: dateStr,
+      minNextToken: maxPmsToken + 1,
+    });
+    if (token) return token;
+  } catch (convErr) {
+    console.warn("[Atomic Token Server Fallback]", convErr);
+  }
+
+  return String(maxPmsToken + 1).padStart(2, "0");
 }
 
 /** Inserts or updates an OPD Queue record directly in Cortex PMS */
@@ -1073,7 +1088,7 @@ export async function upsertOpdQueueItem(item: {
     patientId: item.patientId,
     appointmentId: item.appointmentId,
     name: item.name,
-    age: item.age || "—",
+    age: item.age !== undefined && item.age !== null && String(item.age).trim() !== "" ? String(item.age) : "—",
     ageUnit: item.ageUnit || "years",
     sex: item.sex || "Male",
     phone: normalizePhone(item.phone),

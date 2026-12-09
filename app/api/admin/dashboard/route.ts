@@ -138,9 +138,10 @@ export async function POST(request: NextRequest) {
               captionText
             );
           } else {
+            const siteBase = (process.env.CORTEX_CONVEX_SITE_URL || 'https://jovial-sheep-76.convex.site').trim();
             const link = attachment.fileUrl?.startsWith('http')
               ? attachment.fileUrl
-              : `https://jovial-sheep-76.convex.site/print-prescription?ref=${encodeURIComponent(attachment.filename)}`;
+              : `${siteBase}/print-prescription?ref=${encodeURIComponent(attachment.filename)}`;
             waResult = await sendWhatsAppDocument(
               waRecipient,
               { link },
