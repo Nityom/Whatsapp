@@ -2587,19 +2587,21 @@ Your health matters to us. We look forward to serving you! ❤️`,
       `👥 आपण कुटुंबातील दुसऱ्या व्यक्तीसाठी अपॉइंटमेंट बुक करू इच्छिता का?`
     );
 
-    // P0-5: Schedule 1-Hour Reminder, P0-1: Log Audit Event & Phase 1: Issue 10 - Release Slot Hold
+    // P0-5: Schedule 1-Hour Reminder (unless disabled), P0-1: Log Audit Event & Phase 1: Issue 10 - Release Slot Hold
     try {
       const localConvex = getLocalConvexClient();
-      await localConvex.mutation(api.reminders.scheduleReminder, {
-        appointmentId,
-        phoneNumber: context.phoneNumber,
-        patientName: draft.patientName || patientInfo?.name || "Patient",
-        doctorName: chosenDoctor,
-        date: draft.date,
-        time: draft.slot || slotDisplay,
-        slotTime: draft.slotTime || "10:30",
-        token: `#${tokenNumber}`,
-      });
+      if (process.env.DISABLE_1H_REMINDER !== "true") {
+        await localConvex.mutation(api.reminders.scheduleReminder, {
+          appointmentId,
+          phoneNumber: context.phoneNumber,
+          patientName: draft.patientName || patientInfo?.name || "Patient",
+          doctorName: chosenDoctor,
+          date: draft.date,
+          time: draft.slot || slotDisplay,
+          slotTime: draft.slotTime || "10:30",
+          token: `#${tokenNumber}`,
+        });
+      }
 
       await localConvex.mutation(api.audit.logAuditEvent, {
         eventType: "APPOINTMENT_BOOKED",
@@ -2911,18 +2913,21 @@ async function handleRescheduleSelectSlot(
   const newDateDmy = formatDisplayDate(dateStr);
 
   if (ok) {
-    // Schedule / Update reminder 1 hour before new slot & log audit
+    const reminderDisabled = process.env.DISABLE_1H_REMINDER === "true";
+    // Schedule / Update reminder 1 hour before new slot (unless disabled) & log audit
     try {
       const convex = getLocalConvexClient();
-      await convex.mutation(api.reminders.scheduleReminder, {
-        appointmentId: draft.appointmentId,
-        phoneNumber: context.phoneNumber,
-        patientName: draft.patientName || "Patient",
-        doctorName: docName,
-        date: dateStr,
-        time: newTime,
-        slotTime: chosenSlot ? chosenSlot.slot : "10:30",
-      });
+      if (!reminderDisabled) {
+        await convex.mutation(api.reminders.scheduleReminder, {
+          appointmentId: draft.appointmentId,
+          phoneNumber: context.phoneNumber,
+          patientName: draft.patientName || "Patient",
+          doctorName: docName,
+          date: dateStr,
+          time: newTime,
+          slotTime: chosenSlot ? chosenSlot.slot : "10:30",
+        });
+      }
 
       await convex.mutation(api.audit.logAuditEvent, {
         eventType: "APPOINTMENT_RESCHEDULED",
@@ -2935,12 +2940,16 @@ async function handleRescheduleSelectSlot(
       console.warn("[Reschedule Audit Error]", e);
     }
 
+    const reminderNoteEn = reminderDisabled ? "" : `\n\n⏰ *Reminder:* A WhatsApp reminder has been set 1 hour before your new slot.`;
+    const reminderNoteHi = reminderDisabled ? "" : `\n\n⏰ *रिमाइंडर:* नए समय से 1 घंटे पहले WhatsApp रिमाइंडर सेट कर दिया गया है।`;
+    const reminderNoteMr = reminderDisabled ? "" : `\n\n⏰ *स्मरणपत्र:* नवीन वेळेच्या 1 तास आधी WhatsApp रिमाइंडर सेट केले आहे.`;
+
     return {
       text: inLanguage(
         lang,
-        `✅ *APPOINTMENT RESCHEDULED!* 🎉\n\n👤 *Patient:* ${draft.patientName || "Patient"}\n👨‍⚕️ *Doctor:* ${docName}\n📅 *New Date:* ${newDateDmy}\n⏰ *New Time:* ${newTime}\n📍 *Location:* Cortex Hospital, Aarti Chowk, Wardha\n\n⏰ *Reminder:* A WhatsApp reminder has been set 1 hour before your new slot.`,
-        `✅ *अपॉइंटमेंट सफलतापूर्वक बदल दी गई!* 🎉\n\n👤 *मरीज:* ${draft.patientName || "मरीज"}\n👨‍⚕️ *डॉक्टर:* ${docName}\n📅 *नई तारीख:* ${newDateDmy}\n⏰ *नया समय:* ${newTime}\n📍 *स्थान:* Cortex Hospital, आरती चौक, वर्धा\n\n⏰ *रिमाइंडर:* नए समय से 1 घंटे पहले WhatsApp रिमाइंडर सेट कर दिया गया है।`,
-        `✅ *अपॉइंटमेंट यशस्वीरीत्या बदलण्यात आली!* 🎉\n\n👤 *रुग्ण:* ${draft.patientName || "रुग्ण"}\n👨‍⚕️ *डॉक्टर:* ${docName}\n📅 *नवीन तारीख:* ${newDateDmy}\n⏰ *नवीन वेळ:* ${newTime}\n📍 *ठिकाण:* Cortex Hospital, आरती चौक, वर्धा\n\n⏰ *स्मरणपत्र:* नवीन वेळेच्या 1 तास आधी WhatsApp रिमाइंडर सेट केले आहे.`
+        `✅ *APPOINTMENT RESCHEDULED!* 🎉\n\n👤 *Patient:* ${draft.patientName || "Patient"}\n👨‍⚕️ *Doctor:* ${docName}\n📅 *New Date:* ${newDateDmy}\n⏰ *New Time:* ${newTime}\n📍 *Location:* Cortex Hospital, Aarti Chowk, Wardha${reminderNoteEn}`,
+        `✅ *अपॉइंटमेंट सफलतापूर्वक बदल दी गई!* 🎉\n\n👤 *मरीज:* ${draft.patientName || "मरीज"}\n👨‍⚕️ *डॉक्टर:* ${docName}\n📅 *नई तारीख:* ${newDateDmy}\n⏰ *नया समय:* ${newTime}\n📍 *स्थान:* Cortex Hospital, आरती चौक, वर्धा${reminderNoteHi}`,
+        `✅ *अपॉइंटमेंट यशस्वीरीत्या बदलण्यात आली!* 🎉\n\n👤 *रुग्ण:* ${draft.patientName || "रुग्ण"}\n👨‍⚕️ *डॉक्टर:* ${docName}\n📅 *नवीन तारीख:* ${newDateDmy}\n⏰ *नवीन वेळ:* ${newTime}\n📍 *ठिकाण:* Cortex Hospital, आरती चौक, वर्धा${reminderNoteMr}`
       ),
       nextStep: "IDLE",
       updatedContext: {
@@ -3241,7 +3250,9 @@ async function handleConsentQuery(
   return {
     text: inLanguage(
       lang,
-      `📋 *PATIENT CONSENT & DATA PRIVACY (ABDM)*\n\n🏥 *Svaasth Connect – Cortex Hospital*\n\n✅ *Digital Healthcare Consent:*\nBy interacting with Svaasth Connect, you give informed consent to receive:\n1. 🎫 OPD tokens & appointment confirmations\n2. ⏰ 1-hour appointment reminders\n3. 💊 Official signed digital prescriptions & lab reports\n4. 🧾 Billing estimates & payment receipts\n\n🔒 *Privacy & Security:*\n• Your health data is strictly encrypted and shared only with consulting doctors and authorized hospital staff.\n• We adhere to the Telemedicine Practice Guidelines and Digital Personal Data Protection (DPDP) Act.\n\nType *Menu* to return to the main services.`,
+      process.env.DISABLE_1H_REMINDER === "true"
+        ? `📋 *PATIENT CONSENT & DATA PRIVACY (ABDM)*\n\n🏥 *Svaasth Connect – Cortex Hospital*\n\n✅ *Digital Healthcare Consent:*\nBy interacting with Svaasth Connect, you give informed consent to receive:\n1. 🎫 OPD tokens & appointment confirmations\n2. 💊 Official signed digital prescriptions & lab reports\n3. 🧾 Billing estimates & payment receipts\n\n🔒 *Privacy & Security:*\n• Your health data is strictly encrypted and shared only with consulting doctors and authorized hospital staff.\n• We adhere to the Telemedicine Practice Guidelines and Digital Personal Data Protection (DPDP) Act.\n\nType *Menu* to return to the main services.`
+        : `📋 *PATIENT CONSENT & DATA PRIVACY (ABDM)*\n\n🏥 *Svaasth Connect – Cortex Hospital*\n\n✅ *Digital Healthcare Consent:*\nBy interacting with Svaasth Connect, you give informed consent to receive:\n1. 🎫 OPD tokens & appointment confirmations\n2. ⏰ 1-hour appointment reminders\n3. 💊 Official signed digital prescriptions & lab reports\n4. 🧾 Billing estimates & payment receipts\n\n🔒 *Privacy & Security:*\n• Your health data is strictly encrypted and shared only with consulting doctors and authorized hospital staff.\n• We adhere to the Telemedicine Practice Guidelines and Digital Personal Data Protection (DPDP) Act.\n\nType *Menu* to return to the main services.`,
       `📋 *डिजिटल स्वास्थ्य सहमति और डेटा गोपनीयता (ABDM)*\n\n🏥 *Svaasth Connect – Cortex Hospital*\n\n✅ *सहमति विवरण:*\nSvaasth Connect का उपयोग करने पर आप WhatsApp पर निम्नलिखित प्राप्त करने की सहमति देते हैं:\n1. 🎫 OPD टोकन और अपॉइंटमेंट रसीद\n2. ⏰ 1 घंटे पूर्व अपॉइंटमेंट रिमाइंडर\n3. 💊 डिजिटल प्रिस्क्रिप्शन और जांच रिपोर्ट\n4. 🧾 बिलिंग विवरण और रसीद\n\n🔒 *डेटा सुरक्षा:*\nआपका डेटा पूरी तरह सुरक्षित है और केवल अधिकृत डॉक्टरों के साथ साझा किया जाता है।\n\nवापस जाने के लिए *Menu* लिखें।`,
       `📋 *रुग्ण संमती आणि डेटा गोपनीयता (ABDM)*\n\n🏥 *Svaasth Connect – Cortex Hospital*\n\n✅ *डिजिटल संमती तपशील:*\nSvaasth Connect वापरताना आपण WhatsApp वर खालील गोष्टी मिळवण्यास संमती देता:\n1. 🎫 OPD टोकन आणि अपॉइंटमेंट पावती\n2. ⏰ 1 तास आधी अपॉइंटमेंट रिमाइंडर\n3. 💊 डिजिटल प्रिस्क्रिप्शन आणि रिपोर्ट्स\n4. 🧾 बिलिंग तपशील\n\n🔒 *सुरक्षा:*\nआपली माहिती पूर्णपणे सुरक्षित असून फक्त तपासणी करणाऱ्या डॉक्टरांकडेच उपलब्ध असते.\n\nमुख्य मेनूसाठी *Menu* पाठवा.`
     ),
