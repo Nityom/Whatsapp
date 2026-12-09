@@ -264,7 +264,7 @@ export function isLanguageChangeQuery(text: string): boolean {
   const clean = (text || "").toLowerCase().trim();
   const normalized = clean.startsWith("menu_") ? clean.replace("menu_", "") : clean;
 
-  if (normalized === "9" || normalized === "9.") return true;
+  if (normalized === "9" || normalized === "9." || clean === "menu_lang") return true;
   if (/^9\.\s*(change language|भाषा|language)/i.test(clean)) return true;
   if (clean.includes("change language") || clean.includes("language") || clean === "lang") return true;
   if (
@@ -433,8 +433,45 @@ export function mainMenu(language: string): string {
 export function menuList(language: string): WhatsAppInteractive {
   const isHi = language === "hi";
   const isMr = language === "mr";
+  const isSimpleMenu = process.env.CORTEX_SIMPLE_MENU === "true";
 
-  const labels = isHi
+  const labels = isSimpleMenu
+    ? isHi
+      ? [
+          { id: "menu_1", title: "1. अपॉइंटमेंट बुक करें" },
+          { id: "menu_2", title: "2. मेरी अपॉइंटमेंट" },
+          { id: "menu_3", title: "3. प्रिस्क्रिप्शन देखें" },
+          { id: "menu_4", title: "4. बिल और भुगतान" },
+          { id: "menu_5", title: "5. अगली फ़ॉलो-अप" },
+          { id: "menu_6", title: "6. डॉक्टर का समय" },
+          { id: "menu_8", title: "7. रिसेप्शन से बात करें" },
+          { id: "menu_10", title: "8. परिजन प्रोफाइल" },
+          { id: "menu_lang", title: "9. भाषा बदलें" },
+        ]
+      : isMr
+      ? [
+          { id: "menu_1", title: "1. अपॉइंटमेंट बुक करा" },
+          { id: "menu_2", title: "2. माझी अपॉइंटमेंट" },
+          { id: "menu_3", title: "3. प्रिस्क्रिप्शन पहा" },
+          { id: "menu_4", title: "4. बिल आणि पेमेंट" },
+          { id: "menu_5", title: "5. पुढील फॉलो-अप" },
+          { id: "menu_6", title: "6. डॉक्टरांची वेळ" },
+          { id: "menu_8", title: "7. रिसेप्शनशी बोला" },
+          { id: "menu_10", title: "8. कुटुंब प्रोफाइल" },
+          { id: "menu_lang", title: "9. भाषा बदला" },
+        ]
+      : [
+          { id: "menu_1", title: "1. Book Appointment" },
+          { id: "menu_2", title: "2. My Appointments" },
+          { id: "menu_3", title: "3. View Prescription" },
+          { id: "menu_4", title: "4. Bills & Payments" },
+          { id: "menu_5", title: "5. Next Follow-up" },
+          { id: "menu_6", title: "6. Doctor Timings" },
+          { id: "menu_8", title: "7. Talk to Reception" },
+          { id: "menu_10", title: "8. Family Profiles" },
+          { id: "menu_lang", title: "9. Change Language" },
+        ]
+    : isHi
     ? [
         { id: "menu_1", title: "1. अपॉइंटमेंट बुक करें" },
         { id: "menu_2", title: "2. मेरी अपॉइंटमेंट" },
@@ -722,6 +759,7 @@ export async function handleConversationTurn(
     };
   }
 
+  const isSimpleMenu = process.env.CORTEX_SIMPLE_MENU === "true";
   const isLangStep =
     !context.language ||
     context.currentStep === "WELCOME" ||
@@ -742,8 +780,8 @@ export async function handleConversationTurn(
     };
   }
 
-  // 1b. User explicitly asks to change language (Option 10 or typing "language", "भाषा बदलें", etc.)
-  if (isLanguageChangeQuery(userText) || isLanguageChangeQuery(normalizedText)) {
+  // 1b. User explicitly asks to change language (Option 9 or typing "language", "भाषा बदलें", etc.)
+  if (choiceId === "menu_lang" || isLanguageChangeQuery(userText) || isLanguageChangeQuery(normalizedText)) {
     return {
       text: languagePrompt(),
       interactive: languageButtons(),
@@ -752,9 +790,40 @@ export async function handleConversationTurn(
     };
   }
 
-  // 1c. If user sends a greeting / help / menu or English text while in language prompt,
-  // do NOT repeatedly ask for language! Auto-default to English (or Hindi/Marathi for native greetings)
-  // and show the Main Menu directly.
+  // 1c. For Cortex simplified flow: always show language selection first when user greets or is at language step.
+  if (
+    isSimpleMenu &&
+    (isLangStep ||
+      (isGreetingText(userText) && choiceId !== "menu_start") ||
+      lower === "hi" ||
+      lower === "hii" ||
+      lower === "hello" ||
+      lower === "hey" ||
+      lower === "start" ||
+      lower === "restart")
+  ) {
+    if (choiceId === "menu_start" || lower === "menu" || lower === "main menu") {
+      const targetLang = context.language || "en";
+      return {
+        text: mainMenu(targetLang),
+        interactive: menuList(targetLang),
+        nextStep: "IDLE",
+        updatedContext: {
+          language: targetLang,
+          currentStep: "IDLE",
+          bookingDraft: undefined,
+        },
+      };
+    }
+    return {
+      text: languagePrompt(),
+      interactive: languageButtons(),
+      nextStep: "LANGUAGE_SELECT",
+      updatedContext: { currentStep: "LANGUAGE_SELECT", bookingDraft: undefined },
+    };
+  }
+
+  // 1d. Legacy/Demo flow: auto-default to English on greeting when at language prompt
   if (
     isLangStep &&
     (isGreetingText(userText) ||
@@ -785,7 +854,7 @@ export async function handleConversationTurn(
     };
   }
 
-  // 1d. If no language has been selected yet and no recognizable greeting, prompt for language
+  // 1e. If no language has been selected yet and no recognizable greeting, prompt for language
   if (isLangStep) {
     return {
       text: languagePrompt(),
@@ -796,8 +865,9 @@ export async function handleConversationTurn(
   }
 
   // 3. User says "Hi", "Hello", "Menu", "Start" while language IS ALREADY SELECTED ->
-  // Show Main Menu directly in their selected language! DO NOT ask for language again!
+  // Show Main Menu directly in their selected language!
   if (
+    choiceId === "menu_start" ||
     isGreetingText(userText) ||
     lower === "menu" ||
     lower === "main menu" ||
@@ -833,10 +903,13 @@ export async function handleConversationTurn(
     };
   }
 
-  // 4. User requests Reception Handover (Option 8 or 9 from main menu)
+  // 4. User requests Reception Handover
   const isGlobalMenuStep = !context.currentStep || context.currentStep === "IDLE" || context.currentStep === "WELCOME";
+  const isReceptionNum = isSimpleMenu
+    ? normalizedText === "7"
+    : normalizedText === "8" || normalizedText === "9";
   if (
-    (isGlobalMenuStep && (normalizedText === "8" || normalizedText === "9")) ||
+    (isGlobalMenuStep && isReceptionNum) ||
     choiceId === "menu_8" ||
     choiceId === "menu_reception" ||
     lower.includes("reception") ||
@@ -988,9 +1061,10 @@ export async function handleConversationTurn(
   const matchedDoc = matchDoctorByName(normalizedText);
   const parsedDate = parseDateInput(userText);
 
-  // 0: Family Profiles / Switch Profile / Add Member (Option 10 or keywords)
+  // 0: Family Profiles / Switch Profile / Add Member
   if (
-    normalizedText === "10" ||
+    (isSimpleMenu ? normalizedText === "8" : normalizedText === "10") ||
+    choiceId === "menu_10" ||
     lower === "switch" ||
     lower === "profile" ||
     lower === "profiles" ||
@@ -1139,44 +1213,46 @@ export async function handleConversationTurn(
     return await handleRescheduleRequest(input.phoneNumber, userText, context);
   }
 
-  // P0-4: QR Check-In & Token (Menu Option 3)
+  // P0-4: QR Check-In & Token (Disabled when CORTEX_SIMPLE_MENU is active)
   if (
-    choiceId === "btn_checkin" ||
-    choiceId === "menu_checkin" ||
-    choiceId === "checkin" ||
-    choiceId === "check_in" ||
-    normalizedText === "3" ||
-    lower.includes("check in") ||
-    lower.includes("checkin") ||
-    lower.includes("चेक-इन") ||
-    lower.includes("चेक इन") ||
-    lower.includes("arrived") ||
-    lower.includes("pohochlo") ||
-    lower.includes("pohachlo") ||
-    lower.includes("i am here") ||
-    lower.includes("qr code") ||
-    lower.includes("qr check") ||
-    lower === "qr"
+    !isSimpleMenu &&
+    (choiceId === "btn_checkin" ||
+      choiceId === "menu_checkin" ||
+      choiceId === "checkin" ||
+      choiceId === "check_in" ||
+      normalizedText === "3" ||
+      lower.includes("check in") ||
+      lower.includes("checkin") ||
+      lower.includes("चेक-इन") ||
+      lower.includes("चेक इन") ||
+      lower.includes("arrived") ||
+      lower.includes("pohochlo") ||
+      lower.includes("pohachlo") ||
+      lower.includes("i am here") ||
+      lower.includes("qr code") ||
+      lower.includes("qr check") ||
+      lower === "qr")
   ) {
     return await handleQrCheckIn(input.phoneNumber, context);
   }
 
-  // P0-4: Live OPD Queue & Waiting Token (Menu Option 4)
+  // P0-4: Live OPD Queue & Waiting Token (Disabled when CORTEX_SIMPLE_MENU is active)
   if (
-    choiceId === "btn_queue" ||
-    choiceId === "menu_queue" ||
-    choiceId === "queue" ||
-    normalizedText === "4" ||
-    lower.includes("live queue") ||
-    lower.includes("opd queue") ||
-    lower.includes("कतार") ||
-    lower.includes("रांग") ||
-    lower.includes("token number") ||
-    lower.includes("my token") ||
-    lower.includes("waiting time") ||
-    lower.includes("how many patients") ||
-    lower === "queue" ||
-    lower === "token"
+    !isSimpleMenu &&
+    (choiceId === "btn_queue" ||
+      choiceId === "menu_queue" ||
+      choiceId === "queue" ||
+      normalizedText === "4" ||
+      lower.includes("live queue") ||
+      lower.includes("opd queue") ||
+      lower.includes("कतार") ||
+      lower.includes("रांग") ||
+      lower.includes("token number") ||
+      lower.includes("my token") ||
+      lower.includes("waiting time") ||
+      lower.includes("how many patients") ||
+      lower === "queue" ||
+      lower === "token")
   ) {
     return await handleLiveQueueStatus(input.phoneNumber, context);
   }
@@ -1206,9 +1282,9 @@ export async function handleConversationTurn(
     return await handleMyAppointments(input.phoneNumber, userText, context);
   }
 
-  // 5: My Prescriptions (Menu Option 5 or legacy key menu_3)
+  // My Prescriptions
   if (
-    normalizedText === "5" ||
+    normalizedText === (isSimpleMenu ? "3" : "5") ||
     choiceId === "menu_3" ||
     lower.includes("prescription") ||
     lower.includes("prescribtion") ||
@@ -1228,9 +1304,9 @@ export async function handleConversationTurn(
     return await handlePrescriptionQuery(input.phoneNumber, context);
   }
 
-  // 6: Bills & Payments (Menu Option 6 or legacy key menu_4)
+  // Bills & Payments
   if (
-    normalizedText === "6" ||
+    normalizedText === (isSimpleMenu ? "4" : "6") ||
     choiceId === "menu_4" ||
     lower.includes("bill") ||
     lower.includes("बिल") ||
@@ -1249,9 +1325,9 @@ export async function handleConversationTurn(
     return await handleBillingQuery(input.phoneNumber, context);
   }
 
-  // 7: Next Follow-up (Menu Option 7 or legacy key menu_5)
+  // Next Follow-up
   if (
-    normalizedText === "7" ||
+    normalizedText === (isSimpleMenu ? "5" : "7") ||
     choiceId === "menu_5" ||
     lower.includes("follow up") ||
     lower.includes("followup") ||
@@ -1266,9 +1342,9 @@ export async function handleConversationTurn(
     return await handleFollowupQuery(input.phoneNumber, context);
   }
 
-  // 8: Doctor Availability & Schedules (Menu Option 8 or legacy key menu_6)
+  // Doctor Availability & Schedules
   if (
-    (normalizedText === "8" && choiceId.startsWith("menu")) ||
+    (isSimpleMenu ? normalizedText === "6" : normalizedText === "8" && choiceId.startsWith("menu")) ||
     choiceId === "menu_6" ||
     lower.includes("doctor") ||
     lower.includes("डॉक्टर") ||
@@ -1287,10 +1363,9 @@ export async function handleConversationTurn(
     return await handleDoctorAvailabilityQuery(userText, context);
   }
 
-  // 7: Hospital Information & Location (Option 7 or 8)
+  // Hospital Information & Location
   if (
-    normalizedText === "7" ||
-    normalizedText === "8" ||
+    (!isSimpleMenu && (normalizedText === "7" || normalizedText === "8")) ||
     lower.includes("hospital") ||
     lower.includes("location") ||
     lower.includes("address") ||
@@ -2959,11 +3034,17 @@ async function handleRescheduleSelectSlot(
       interactive: {
         kind: "buttons",
         body: "What would you like to do next?",
-        buttons: [
-          { id: "menu_2", title: "📅 View Appointments" },
-          { id: "menu_queue", title: "📊 Live OPD Queue" },
-          { id: "menu_start", title: "🏠 Main Menu" },
-        ],
+        buttons:
+          process.env.CORTEX_SIMPLE_MENU === "true"
+            ? [
+                { id: "menu_2", title: "📅 View Appointments" },
+                { id: "menu_start", title: "🏠 Main Menu" },
+              ]
+            : [
+                { id: "menu_2", title: "📅 View Appointments" },
+                { id: "menu_queue", title: "📊 Live OPD Queue" },
+                { id: "menu_start", title: "🏠 Main Menu" },
+              ],
       },
     };
   }
