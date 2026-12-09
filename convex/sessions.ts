@@ -767,6 +767,7 @@ export const issueAtomicDailyToken = mutation({
   args: {
     doctorName: v.string(),
     date: v.string(), // YYYY-MM-DD
+    minNextToken: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -777,17 +778,19 @@ export const issueAtomicDailyToken = mutation({
       .first();
 
     const now = Date.now();
+    const floorNext = args.minNextToken && args.minNextToken > 0 ? args.minNextToken : 1;
+
     if (!existing) {
       await ctx.db.insert("dailyTokens", {
         doctorName: args.doctorName,
         date: args.date,
-        lastToken: 1,
+        lastToken: floorNext,
         updatedAt: now,
       });
-      return "01";
+      return String(floorNext).padStart(2, "0");
     }
 
-    const nextTokenNum = existing.lastToken + 1;
+    const nextTokenNum = Math.max(existing.lastToken + 1, floorNext);
     await ctx.db.patch(existing._id, {
       lastToken: nextTokenNum,
       updatedAt: now,

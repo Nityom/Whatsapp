@@ -1648,6 +1648,7 @@ async function proceedToPatientRegistration(
       if (matchedProfile.address) {
         // All details already known! Book directly!
         return await executeBookingCreation(updatedDraft, context, {
+          id: matchedProfile._id,
           name: matchedProfile.name,
           reference_number: matchedProfile.reference_number,
         });
@@ -2205,6 +2206,7 @@ async function handleBookingSelectProfile(
     // If address is already saved, book immediately without asking anything!
     if (selectedProfile.address) {
       return await executeBookingCreation(draft, context, {
+        id: selectedProfile._id,
         name: selectedProfile.name,
         reference_number: selectedProfile.reference_number,
       });
@@ -2291,6 +2293,7 @@ async function handleRegisterName(userText: string, context: AgentContext): Prom
       patientAddress: matched.address,
     };
     return await executeBookingCreation(draft, context, {
+      id: matched._id,
       name: matched.name,
       reference_number: matched.reference_number,
     });
@@ -2395,6 +2398,7 @@ async function handleRegisterAddress(
   const draft = { ...(context.bookingDraft || {}), patientAddress: address };
 
   // 1. Create patient in Cortex PMS if not already registered, or update address if existing
+  let createdPatientId = context.patientId;
   let createdPatientRef = context.patientReference;
   const isExistingSamePatient = Boolean(
     context.patientId &&
@@ -2409,12 +2413,13 @@ async function handleRegisterAddress(
     } else {
       const regRes = await createPatient({
         name: draft.patientName || "Patient",
-        age: draft.patientAge || "30",
+        age: String(draft.patientAge || "30"),
         sex: draft.sex || "Male",
         phone_number: context.phoneNumber,
         address,
         whatsapp_number: context.phoneNumber,
       });
+      createdPatientId = regRes.id;
       createdPatientRef = regRes.reference_number;
     }
   } catch (err) {
@@ -2424,6 +2429,7 @@ async function handleRegisterAddress(
   // 2. If user was booking an appointment, complete the booking
   if (draft.date && draft.slot) {
     return await executeBookingCreation(draft, context, {
+      id: createdPatientId,
       name: draft.patientName || context.patientName || "Patient",
       reference_number: createdPatientRef,
     });
@@ -2450,12 +2456,13 @@ async function handleRegisterAddress(
 async function executeBookingCreation(
   draft: Record<string, any>,
   context: AgentContext,
-  patientInfo?: { name?: string; reference_number?: string }
+  patientInfo?: { id?: string; name?: string; reference_number?: string }
 ): Promise<AgentResponse> {
   const lang = context.language || "en";
 
   try {
     const chosenDoctor = draft.doctorName || "Dr. Vipeen Raut";
+    const slotHHMM = (draft.slotTime || (draft.slot ? draft.slot.slice(0, 5) : "10:30")).slice(0, 5);
     const tokenNumber = await calculateNextDailyToken(chosenDoctor, draft.date);
 
     const appointmentId = await bookAppointment({
@@ -2464,23 +2471,28 @@ async function executeBookingCreation(
       age: draft.patientAge,
       address: draft.patientAddress || "Wardha",
       date: draft.date,
-      time: draft.slotTime || (draft.slot ? draft.slot.slice(0, 5) : "10:30"),
+      time: slotHHMM,
       doctor_name: chosenDoctor,
       duration_minutes: 15,
       dental_problem: draft.specialty || "Consultation",
       notes: `Booked via WhatsApp Assistant | Token: #${tokenNumber} | Slot: ${draft.slot || "10:30 AM – 10:45 AM"} | UHID: ${patientInfo?.reference_number || "New"}`,
     });
 
-    // Auto-sync into Cortex PMS OPD Queue with generated daily token
+    // Auto-sync into Cortex PMS OPD Queue with generated daily token and IST-accurate registeredAt
+    const registeredAtDate = new Date(`${draft.date}T${slotHHMM}:00+05:30`);
+    const registeredAtIso = isNaN(registeredAtDate.getTime())
+      ? new Date().toISOString()
+      : registeredAtDate.toISOString();
+
     try {
       await upsertOpdQueueItem({
         id: `appointment_${appointmentId}`,
         token: tokenNumber,
         uhid: patientInfo?.reference_number || undefined,
-        patientId: (patientInfo as any)?._id,
+        patientId: patientInfo?.id || context.patientId,
         appointmentId,
         name: draft.patientName || patientInfo?.name || "Patient",
-        age: draft.patientAge || "—",
+        age: String(draft.patientAge || "—"),
         sex: (draft.sex as any) || "Male",
         phone: context.phoneNumber,
         address: draft.patientAddress || "Wardha",
@@ -2489,11 +2501,11 @@ async function executeBookingCreation(
         priority: "Normal",
         visitType: "Appointment",
         status: "Waiting",
-        registeredAt: `${draft.date}T${draft.slotTime || "10:30"}:00.000Z`,
-        time: draft.slotTime || "10:30",
+        registeredAt: registeredAtIso,
+        time: slotHHMM,
       });
     } catch (queueErr) {
-      console.warn("[Cortex PMS] Could not auto-sync to opd_queue:", queueErr);
+      console.error("[Cortex PMS] Could not auto-sync to opd_queue:", queueErr);
     }
 
     const patientDisplay = `${draft.patientName || patientInfo?.name || "Patient"}${
@@ -3025,19 +3037,30 @@ async function handleQrCheckIn(
 
   const docName = todayAppt?.doctor_name || context.lastBookedDoctor || "Dr. Vipeen Raut";
   const patientName = todayAppt?.name || context.patientName || "Patient";
-  const token = await calculateNextDailyToken(docName, todayStr);
+  const existingQueueList = await fetchLiveOpdQueue({ date: todayStr, doctor: docName });
+  const existingQueueEntry = existingQueueList.find(
+    (q) =>
+      (todayAppt && (q.appointmentId === todayAppt._id || q.id === `appointment_${todayAppt._id}`)) ||
+      (q.phone && isPhoneMatch(q.phone, phoneNumber))
+  );
+  const token = existingQueueEntry?.token || (await calculateNextDailyToken(docName, todayStr));
 
   try {
     await upsertOpdQueueItem({
-      id: todayAppt?._id || `Q-${phoneNumber.slice(-4)}-${Date.now()}`,
-      patientId: todayAppt?._id || `PAT-${phoneNumber.slice(-4)}`,
+      id: existingQueueEntry?.id || (todayAppt?._id ? `appointment_${todayAppt._id}` : `Q-${phoneNumber.slice(-4)}-${Date.now()}`),
+      appointmentId: todayAppt?._id,
+      uhid: existingQueueEntry?.uhid || context.patientReference,
+      patientId: existingQueueEntry?.patientId || context.patientId,
       name: patientName,
-      age: "N/A",
-      sex: "Other",
+      age: String(existingQueueEntry?.age || todayAppt?.age || "—"),
+      sex: existingQueueEntry?.sex || "Male",
       phone: phoneNumber,
+      address: existingQueueEntry?.address || todayAppt?.address || "Wardha",
       token,
       doctor: docName,
-      status: "ARRIVED",
+      status: "Waiting",
+      time: existingQueueEntry?.time || todayAppt?.time || "10:30",
+      registeredAt: existingQueueEntry?.registeredAt || new Date().toISOString(),
     });
 
     const convex = getLocalConvexClient();
@@ -3053,8 +3076,14 @@ async function handleQrCheckIn(
   }
 
   const queue = await fetchLiveOpdQueue({ date: todayStr, doctor: docName });
-  const waitingPatients = queue.filter((q) => q.status === "ARRIVED" || q.status === "WAITING");
-  const inConsultation = queue.find((q) => q.status === "IN_CONSULTATION");
+  const waitingPatients = queue.filter((q) => {
+    const s = (q.status || "").toUpperCase();
+    return s === "WAITING" || s === "READY" || s === "ARRIVED";
+  });
+  const inConsultation = queue.find((q) => {
+    const s = (q.status || "").toUpperCase();
+    return s === "IN_CONSULTATION" || s === "IN CONSULTATION";
+  });
   const servingToken = inConsultation?.token ? `#${inConsultation.token}` : "#1";
   const myPos = waitingPatients.findIndex((q) => q.phone && isPhoneMatch(q.phone, phoneNumber)) + 1;
   const aheadCount = myPos > 1 ? myPos - 1 : 0;
@@ -3507,7 +3536,8 @@ export function generateSignedPrescriptionUrl(prescriptionId: string, phone: str
   const expiresAt = Math.floor(Date.now() / 1000) + 86400 * 7; // 7 days expiry
   const data = `${prescriptionId}:${phone}:${expiresAt}`;
   const sig = crypto.createHmac("sha256", secret).update(data).digest("hex").slice(0, 16);
-  return `https://jovial-sheep-76.convex.site/print-prescription?id=${encodeURIComponent(prescriptionId)}&exp=${expiresAt}&sig=${sig}`;
+  const siteBase = (process.env.CORTEX_CONVEX_SITE_URL || "https://jovial-sheep-76.convex.site").trim();
+  return `${siteBase}/print-prescription?id=${encodeURIComponent(prescriptionId)}&exp=${expiresAt}&sig=${sig}`;
 }
 
 async function handlePrescriptionSelectProfile(
