@@ -11,17 +11,20 @@ export async function GET(request: NextRequest) {
   if (!auth.authorized) return auth.response!;
 
   try {
+    const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '479847545221049').trim();
     const result = await getWhatsAppTemplates();
     if (!result.success) {
       return NextResponse.json({
         success: false,
         error: result.error,
+        wabaId,
         templates: [],
       });
     }
 
     return NextResponse.json({
       success: true,
+      wabaId,
       templates: result.templates || [],
     });
   } catch (error: unknown) {

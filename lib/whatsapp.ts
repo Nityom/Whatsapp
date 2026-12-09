@@ -4,11 +4,12 @@
  * via the official WhatsApp Business Cloud API.
  */
 
-const GRAPH_API_VERSION = process.env.GRAPH_API_VERSION || 'v21.0';
-const DEFAULT_ACCESS_TOKEN =
+const GRAPH_API_VERSION = (process.env.GRAPH_API_VERSION || 'v21.0').trim();
+const DEFAULT_ACCESS_TOKEN = (
   process.env.WHATSAPP_ACCESS_TOKEN ||
-  'EAAbN7bZA08AABSnMlfqqOlI9vOIidrRBvUEW3jEzDy8H0bcZCM0TMSpEZBycGV6bXQMka7Bo93v7POAuEgJLdh3F5Juff5ZA6hYwjGnK1nm79zs2eXzY6EZAOUzOM4jZAS7cO00RfDO6XhYfjlZAApKX3zcRyBUP5lgZCPvuRqemZB8X32w7XZC2AC8OBn1uZARZBwZDZD';
-const DEFAULT_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || '543187875543213';
+  'EAAbN7bZA08AABSnMlfqqOlI9vOIidrRBvUEW3jEzDy8H0bcZCM0TMSpEZBycGV6bXQMka7Bo93v7POAuEgJLdh3F5Juff5ZA6hYwjGnK1nm79zs2eXzY6EZAOUzOM4jZAS7cO00RfDO6XhYfjlZAApKX3zcRyBUP5lgZCPvuRqemZB8X32w7XZC2AC8OBn1uZARZBwZDZD'
+).trim();
+const DEFAULT_PHONE_NUMBER_ID = (process.env.WHATSAPP_PHONE_NUMBER_ID || '543187875543213').trim();
 
 /**
  * Recipient Phone Guard / Validator:
@@ -542,8 +543,8 @@ export async function getWhatsAppTemplates(): Promise<{
   templates?: any[];
   error?: string;
 }> {
-  const token = process.env.WHATSAPP_ACCESS_TOKEN;
-  const wabaId = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "479847545221049";
+  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "479847545221049").trim();
 
   if (!token) {
     return { success: false, error: "WHATSAPP_ACCESS_TOKEN not configured" };
@@ -593,8 +594,8 @@ export async function createWhatsAppTemplate(params: {
   status?: string;
   error?: string;
 }> {
-  const token = process.env.WHATSAPP_ACCESS_TOKEN;
-  const wabaId = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "479847545221049";
+  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "479847545221049").trim();
 
   if (!token) {
     return { success: false, error: "WHATSAPP_ACCESS_TOKEN not configured" };
@@ -707,8 +708,8 @@ export async function deleteWhatsAppTemplate(params: {
   success: boolean;
   error?: string;
 }> {
-  const token = process.env.WHATSAPP_ACCESS_TOKEN;
-  const wabaId = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "479847545221049";
+  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  const wabaId = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "479847545221049").trim();
 
   if (!token) {
     return { success: false, error: "WHATSAPP_ACCESS_TOKEN not configured" };
