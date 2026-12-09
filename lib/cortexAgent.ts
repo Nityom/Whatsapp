@@ -122,6 +122,13 @@ export function formatDisplayDate(dateStr: string): string {
   }
 }
 
+/** Return a local Date object representing the calendar date in IST (Asia/Kolkata) */
+function getIstDate(offsetDays = 0): Date {
+  const istNowStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const [y, m, d] = istNowStr.split("-").map(Number);
+  return new Date(y, m - 1, d + offsetDays);
+}
+
 function formatDate(d: Date): string {
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
@@ -140,10 +147,10 @@ export interface AvailableDateOption {
   labelMr: string;
 }
 
-/** Returns the next 3 available OPD dates, skipping Sundays when hospital is closed */
+/** Returns the next 3 available OPD dates in IST, skipping Sundays when hospital is closed */
 export function getNextAvailableDates(): AvailableDateOption[] {
   const dates: AvailableDateOption[] = [];
-  const curr = new Date();
+  const curr = getIstDate(0);
 
   // If today is Sunday, skip today because OPD is closed
   let offset = curr.getDay() === 0 ? 1 : 0;
@@ -355,7 +362,7 @@ export function parseDateInput(input: string): string | null {
   const nextDates = getNextAvailableDates();
 
   if (clean === "1" || clean === "date_1") {
-    return nextDates[0]?.dateStr || formatDate(new Date());
+    return nextDates[0]?.dateStr || formatDate(getIstDate(0));
   }
   if (clean === "2" || clean === "date_2") {
     return nextDates[1]?.dateStr || null;
@@ -364,17 +371,13 @@ export function parseDateInput(input: string): string | null {
     return nextDates[2]?.dateStr || null;
   }
   if (/\btoday\b/i.test(clean) || clean.includes("आज")) {
-    return formatDate(new Date());
+    return formatDate(getIstDate(0));
   }
   if (/\btomorrow\b/i.test(clean) || clean.includes("कल") || clean.includes("उद्या")) {
-    const tmrw = new Date();
-    tmrw.setDate(tmrw.getDate() + 1);
-    return formatDate(tmrw);
+    return formatDate(getIstDate(1));
   }
   if (/\b(day after tomorrow|day after)\b/i.test(clean) || clean.includes("परसों") || clean.includes("परवा")) {
-    const dayAfter = new Date();
-    dayAfter.setDate(dayAfter.getDate() + 2);
-    return formatDate(dayAfter);
+    return formatDate(getIstDate(2));
   }
 
   // Check ISO format YYYY-MM-DD
@@ -1963,7 +1966,7 @@ async function handleBookingSelectSession(
     };
   }
 
-  const dateStr = draft.date || formatDate(new Date());
+  const dateStr = draft.date || formatDate(getIstDate(0));
   const docName = draft.doctorName || "Dr. Vipeen Raut";
   return await showAvailableSlotsForSession(dateStr, docName, session, draft, context);
 }
@@ -2623,7 +2626,7 @@ async function executeBookingCreation(
 
     try {
       await upsertOpdQueueItem({
-        id: `appointment_${appointmentId}`,
+        id: `opd_wa_${appointmentId}`,
         token: tokenNumber,
         uhid: patientInfo?.reference_number || undefined,
         patientId: patientInfo?.id || context.patientId,
@@ -3233,8 +3236,7 @@ async function handleQrCheckIn(
   context: AgentContext
 ): Promise<AgentResponse> {
   const lang = context.language || "en";
-  const now = new Date();
-  const todayStr = formatDate(now);
+  const todayStr = formatDate(getIstDate(0));
 
   // Phase 1: Issue 9 - Check-in profile disambiguation when multiple family members exist
   if (!context.patientName && !context.patientId) {
@@ -3295,14 +3297,17 @@ async function handleQrCheckIn(
   const existingQueueList = await fetchLiveOpdQueue({ date: todayStr, doctor: docName });
   const existingQueueEntry = existingQueueList.find(
     (q) =>
-      (todayAppt && (q.appointmentId === todayAppt._id || q.id === `appointment_${todayAppt._id}`)) ||
+      (todayAppt &&
+        (q.appointmentId === todayAppt._id ||
+          q.id === `opd_wa_${todayAppt._id}` ||
+          q.id === `appointment_${todayAppt._id}`)) ||
       (q.phone && isPhoneMatch(q.phone, phoneNumber))
   );
   const token = existingQueueEntry?.token || (await calculateNextDailyToken(docName, todayStr));
 
   try {
     await upsertOpdQueueItem({
-      id: existingQueueEntry?.id || (todayAppt?._id ? `appointment_${todayAppt._id}` : `Q-${phoneNumber.slice(-4)}-${Date.now()}`),
+      id: existingQueueEntry?.id || (todayAppt?._id ? `opd_wa_${todayAppt._id}` : `opd_Q_${phoneNumber.slice(-4)}_${Date.now()}`),
       appointmentId: todayAppt?._id,
       uhid: existingQueueEntry?.uhid || context.patientReference,
       patientId: existingQueueEntry?.patientId || context.patientId,
@@ -3440,8 +3445,7 @@ async function handleLiveQueueStatus(
   context: AgentContext
 ): Promise<AgentResponse> {
   const lang = context.language || "en";
-  const now = new Date();
-  const todayStr = formatDate(now);
+  const todayStr = formatDate(getIstDate(0));
   const queue = await fetchLiveOpdQueue({ date: todayStr });
 
   const waitingCount = queue.filter((q) => q.status === "ARRIVED" || q.status === "WAITING").length;

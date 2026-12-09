@@ -617,6 +617,7 @@ export async function cancelAppointment(appointmentId: string): Promise<boolean>
       status: "CANCELLED",
       notes: "Cancelled via WhatsApp Virtual Assistant",
     });
+    await updateOpdQueueItemStatus(`opd_wa_${appointmentId}`, "Cancelled");
     await updateOpdQueueItemStatus(`appointment_${appointmentId}`, "Cancelled");
     return true;
   } catch (err) {
