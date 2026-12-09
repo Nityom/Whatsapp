@@ -15,6 +15,16 @@ function getConvexClient(): ConvexHttpClient {
  * approved utility templates outside the 24-hour service window.
  */
 export async function GET(request: NextRequest) {
+  if (process.env.DISABLE_1H_REMINDER === "true") {
+    return NextResponse.json({
+      success: true,
+      disabled: true,
+      dispatchedCount: 0,
+      reminders: [],
+      message: "1-hour automated reminders are disabled for this deployment.",
+    });
+  }
+
   try {
     const convex = getConvexClient();
     const { searchParams } = new URL(request.url);
