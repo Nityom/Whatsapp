@@ -29,6 +29,10 @@ import {
   matchDoctorByName,
   PatientRecord,
   DetailedSlot,
+  EVENING_SLOT_STARTS,
+  MORNING_SLOT_STARTS,
+  hasFutureOpdSlots,
+  isFutureOpdSlot,
   calculateNextDailyToken,
   upsertOpdQueueItem,
   fetchLiveOpdQueue,
@@ -123,8 +127,8 @@ export function formatDisplayDate(dateStr: string): string {
 }
 
 /** Return a local Date object representing the calendar date in IST (Asia/Kolkata) */
-function getIstDate(offsetDays = 0): Date {
-  const istNowStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+function getIstDate(offsetDays = 0, now = new Date()): Date {
+  const istNowStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const [y, m, d] = istNowStr.split("-").map(Number);
   return new Date(y, m - 1, d + offsetDays);
 }
@@ -148,12 +152,12 @@ export interface AvailableDateOption {
 }
 
 /** Returns the next 3 available OPD dates in IST, skipping Sundays when hospital is closed */
-export function getNextAvailableDates(): AvailableDateOption[] {
+export function getNextAvailableDates(now = new Date()): AvailableDateOption[] {
   const dates: AvailableDateOption[] = [];
-  const curr = getIstDate(0);
+  const curr = getIstDate(0, now);
 
   // If today is Sunday, skip today because OPD is closed
-  let offset = curr.getDay() === 0 ? 1 : 0;
+  let offset = curr.getDay() === 0 || !hasFutureOpdSlots(formatDate(curr), now) ? 1 : 0;
 
   while (dates.length < 3 && offset < 10) {
     const candidate = new Date(curr);
@@ -362,7 +366,7 @@ export function parseDateInput(input: string): string | null {
   const nextDates = getNextAvailableDates();
 
   if (clean === "1" || clean === "date_1") {
-    return nextDates[0]?.dateStr || formatDate(getIstDate(0));
+    return nextDates[0]?.dateStr || null;
   }
   if (clean === "2" || clean === "date_2") {
     return nextDates[1]?.dateStr || null;
@@ -1866,6 +1870,28 @@ async function promptBookingSession(
   const checkDate = new Date(year, month - 1, day);
   const dateDmy = formatDisplayDate(dateStr);
 
+  if (!hasFutureOpdSlots(dateStr)) {
+    const nextDates = getNextAvailableDates();
+    return {
+      text: inLanguage(
+        lang,
+        `⚠️ OPD appointments for *${dateDmy}* have ended. Please choose a future date:`,
+        `⚠️ *${dateDmy}* के OPD अपॉइंटमेंट का समय समाप्त हो गया है। कृपया आगे की तारीख चुनें:`,
+        `⚠️ *${dateDmy}* ची OPD अपॉइंटमेंटची वेळ संपली आहे. कृपया पुढील तारीख निवडा:`
+      ),
+      nextStep: "BOOKING_SELECT_DATE",
+      updatedContext: { bookingDraft: { ...draft, doctorName: docName, date: undefined, slot: undefined, slotTime: undefined } },
+      interactive: {
+        kind: "buttons",
+        body: inLanguage(lang, "Select date:", "तारीख चुनें:", "तारीख निवडा:"),
+        buttons: nextDates.map((d, idx) => ({
+          id: `date_${idx + 1}`,
+          title: inLanguage(lang, d.labelEn, d.labelHi, d.labelMr).slice(0, 20),
+        })),
+      },
+    };
+  }
+
   if (checkDate.getDay() === 0) {
     const nextDates = getNextAvailableDates();
     return {
@@ -1894,22 +1920,25 @@ async function promptBookingSession(
     doctorName: docName,
   };
 
+  const morningAvailable = isFutureOpdSlot(dateStr, MORNING_SLOT_STARTS[MORNING_SLOT_STARTS.length - 1]);
+  const sessionButtons = [
+    ...(morningAvailable ? [{ id: "session_morning", title: inLanguage(lang, "🌅 Morning", "🌅 सुबह", "🌅 सकाळ") }] : []),
+    { id: "session_evening", title: inLanguage(lang, "🌆 Evening", "🌆 शाम", "🌆 संध्याकाळ") },
+  ];
+
   return {
     text: inLanguage(
       lang,
-      `📅 *Date:* ${dateDmy} | 👨‍⚕️ *${docName}*\nPlease choose an OPD session below:\n• 🌅 *Morning:* 10:30 AM – 1:00 PM\n• 🌆 *Evening:* 6:00 PM – 7:30 PM`,
-      `📅 *तारीख:* ${dateDmy} | 👨‍⚕️ *${docName}*\nकृपया नीचे सेशन चुनें:\n• 🌅 *सुबह:* 10:30 AM – 1:00 PM\n• 🌆 *शाम:* 6:00 PM – 7:30 PM`,
-      `📅 *तारीख:* ${dateDmy} | 👨‍⚕️ *${docName}*\nकृपया खाली सेशन निवडा:\n• 🌅 *सकाळ:* 10:30 AM – 1:00 PM\n• 🌆 *संध्याकाळ:* 6:00 PM – 7:30 PM`
+      `📅 *Date:* ${dateDmy} | 👨‍⚕️ *${docName}*\nPlease choose an OPD session below:\n${morningAvailable ? "• 🌅 *Morning:* 10:30 AM – 1:00 PM\n" : ""}• 🌆 *Evening:* 6:00 PM – 7:30 PM`,
+      `📅 *तारीख:* ${dateDmy} | 👨‍⚕️ *${docName}*\nकृपया नीचे सेशन चुनें:\n${morningAvailable ? "• 🌅 *सुबह:* 10:30 AM – 1:00 PM\n" : ""}• 🌆 *शाम:* 6:00 PM – 7:30 PM`,
+      `📅 *तारीख:* ${dateDmy} | 👨‍⚕️ *${docName}*\nकृपया खाली सेशन निवडा:\n${morningAvailable ? "• 🌅 *सकाळ:* 10:30 AM – 1:00 PM\n" : ""}• 🌆 *संध्याकाळ:* 6:00 PM – 7:30 PM`
     ),
     nextStep: "BOOKING_SELECT_SESSION",
     updatedContext: { bookingDraft: updatedDraft },
     interactive: {
       kind: "buttons",
       body: inLanguage(lang, "Choose Session:", "सत्र चुनें:", "सत्र निवडा:"),
-      buttons: [
-        { id: "session_morning", title: inLanguage(lang, "🌅 Morning", "🌅 सुबह", "🌅 सकाळ") },
-        { id: "session_evening", title: inLanguage(lang, "🌆 Evening", "🌆 शाम", "🌆 संध्याकाळ") },
-      ],
+      buttons: sessionButtons,
     },
   };
 }
@@ -1979,25 +2008,17 @@ async function pickInternalTimeForSession(
   dateStr: string,
   docName: string,
   session: "morning" | "evening"
-): Promise<string> {
+): Promise<string | null> {
   try {
     const slotData = await getAvailableSlots(dateStr, docName);
     const list = session === "morning" ? slotData.morningSlots : slotData.eveningSlots;
-    const firstFree = list.find((s) => !s.isBooked);
+    const firstFree = list.find((s) => !s.isBooked && !s.isPast);
     if (firstFree) return firstFree.slot;
 
-    // Fallback minute scan within OPD hours if all 15-min slots have bookings
-    const startMin = session === "morning" ? 10 * 60 + 30 : 18 * 60;
-    const endMin = session === "morning" ? 13 * 60 : 19 * 60 + 30;
-    const bookedSet = new Set(slotData.bookedSlots || []);
-    for (let m = startMin; m < endMin; m += 1) {
-      const hhmm = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-      if (!bookedSet.has(hhmm)) return hhmm;
-    }
   } catch (err) {
     console.warn("[Session Time Picker Warning]", err);
   }
-  return session === "morning" ? "10:30" : "18:00";
+  return null;
 }
 
 function getSessionLabel(lang: string, session: "morning" | "evening"): string {
@@ -2015,8 +2036,18 @@ async function showAvailableSlotsForSession(
 ): Promise<AgentResponse> {
   const lang = context.language || "en";
 
+  const lastSlot = session === "morning"
+    ? MORNING_SLOT_STARTS[MORNING_SLOT_STARTS.length - 1]
+    : EVENING_SLOT_STARTS[EVENING_SLOT_STARTS.length - 1];
+  if (!isFutureOpdSlot(dateStr, lastSlot)) {
+    return await promptBookingSession(dateStr, docName, draft, context);
+  }
+
   if (process.env.CORTEX_SIMPLE_MENU === "true") {
     const pickedTime = await pickInternalTimeForSession(dateStr, docName, session);
+    if (!pickedTime || !isFutureOpdSlot(dateStr, pickedTime)) {
+      return await promptBookingSession(dateStr, docName, draft, context);
+    }
     const sessionDraft = {
       ...draft,
       date: dateStr,
@@ -2041,7 +2072,7 @@ async function showAvailableSlotsForSession(
     ? inLanguage(lang, "Evening (6:00 PM – 7:30 PM)", "शाम (6:00 PM – 7:30 PM)", "संध्याकाळ (6:00 PM – 7:30 PM)")
     : inLanguage(lang, "Morning (10:30 AM – 1:00 PM)", "सुबह (10:30 AM – 1:00 PM)", "सकाळ (10:30 AM – 1:00 PM)");
 
-  const availableInSession = slotsList.filter((s) => !s.isBooked);
+  const availableInSession = slotsList.filter((s) => !s.isBooked && !s.isPast);
   if (availableInSession.length === 0) {
     return {
       text: inLanguage(
@@ -2179,6 +2210,10 @@ async function handleBookingSelectSlot(
   }
 
   // Check if slot is already booked
+  if (matchedDetailed.isPast) {
+    return await showAvailableSlotsForSession(dateStr, docName, matchedDetailed.period, draft, context);
+  }
+
   if (matchedDetailed.isBooked) {
     const slotView = await showAvailableSlotsForSession(
       dateStr,
@@ -2600,6 +2635,15 @@ async function executeBookingCreation(
 ): Promise<AgentResponse> {
   const lang = context.language || "en";
 
+  if (!draft.date || !draft.slotTime || !isFutureOpdSlot(draft.date, draft.slotTime)) {
+    return await promptBookingSession(
+      draft.date || formatDate(getIstDate(0)),
+      draft.doctorName || "Dr. Vipeen Raut",
+      { ...draft, slot: undefined, slotTime: undefined },
+      context
+    );
+  }
+
   try {
     const chosenDoctor = draft.doctorName || "Dr. Vipeen Raut";
     const slotHHMM = (draft.slotTime || (draft.slot ? draft.slot.slice(0, 5) : "10:30")).slice(0, 5);
@@ -2802,6 +2846,15 @@ Your health matters to us. We look forward to serving you! ❤️`,
   } catch (err: any) {
     console.error("[Cortex PMS] Booking execution error:", err);
 
+    if (err?.message === "SLOT_IN_PAST") {
+      return await promptBookingSession(
+        draft.date,
+        draft.doctorName || "Dr. Vipeen Raut",
+        { ...draft, slot: undefined, slotTime: undefined },
+        context
+      );
+    }
+
     const isAlreadyBooked =
       err?.message === "SLOT_ALREADY_BOOKED" ||
       String(err?.message || "").toLowerCase().includes("already booked");
@@ -2999,7 +3052,7 @@ async function handleRescheduleSelectDate(
   const parsedDate = parseDateInput(userText);
   const draft = context.rescheduleDraft;
 
-  if (!parsedDate || !draft) {
+  if (!parsedDate || !draft || !hasFutureOpdSlots(parsedDate)) {
     const nextDates = getNextAvailableDates();
     return {
       text: inLanguage(
@@ -3134,7 +3187,14 @@ async function handleRescheduleSelectSlot(
     }
 
     newTime = getSessionLabel(lang, chosenSession);
-    newSlotTime = await pickInternalTimeForSession(dateStr, docName, chosenSession);
+    const pickedTime = await pickInternalTimeForSession(dateStr, docName, chosenSession);
+    if (!pickedTime) {
+      return {
+        text: inLanguage(lang, "This OPD session has no future slots. Please choose another date.", "इस OPD सत्र में आगे कोई समय उपलब्ध नहीं है। कृपया दूसरी तारीख चुनें।", "या OPD सत्रात पुढील वेळ उपलब्ध नाही. कृपया दुसरी तारीख निवडा."),
+        nextStep: "RESCHEDULE_SELECT_DATE",
+      };
+    }
+    newSlotTime = pickedTime;
   } else {
     const slotData = await getAvailableSlots(dateStr, docName);
     const slotsList = slotData.morningSlots.concat(slotData.eveningSlots);
@@ -3148,8 +3208,21 @@ async function handleRescheduleSelectSlot(
       chosenSlot = slotsList.find((s) => cleanInput.includes(s.slot.toLowerCase()));
     }
 
-    newTime = chosenSlot ? chosenSlot.display : userText;
-    newSlotTime = chosenSlot ? chosenSlot.slot : "10:30";
+    if (!chosenSlot || chosenSlot.isBooked || chosenSlot.isPast) {
+      return {
+        text: inLanguage(lang, "That slot is unavailable. Please choose another date or future slot.", "यह समय उपलब्ध नहीं है। कृपया दूसरी तारीख या आगे का समय चुनें।", "ही वेळ उपलब्ध नाही. कृपया दुसरी तारीख किंवा पुढील वेळ निवडा."),
+        nextStep: "RESCHEDULE_SELECT_DATE",
+      };
+    }
+    newTime = chosenSlot.display;
+    newSlotTime = chosenSlot.slot;
+  }
+
+  if (!isFutureOpdSlot(dateStr, newSlotTime)) {
+    return {
+      text: inLanguage(lang, "That slot has passed. Please choose another date.", "यह समय बीत चुका है। कृपया दूसरी तारीख चुनें।", "ही वेळ संपली आहे. कृपया दुसरी तारीख निवडा."),
+      nextStep: "RESCHEDULE_SELECT_DATE",
+    };
   }
 
   const ok = await rescheduleAppointment(draft.appointmentId, dateStr, newTime);

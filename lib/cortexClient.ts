@@ -339,6 +339,7 @@ export interface DetailedSlot {
   display: string; // "10:30 AM – 10:45 AM"
   period: "morning" | "evening";
   isBooked: boolean;
+  isPast: boolean;
 }
 
 export function formatSlotRange12(startHHMM: string): { endHHMM: string; display: string } {
@@ -394,6 +395,16 @@ export const MORNING_SLOT_STARTS = [
 export const EVENING_SLOT_STARTS = [
   "18:00", "18:15", "18:30", "18:45", "19:00", "19:15",
 ];
+
+/** Compare an OPD slot start with the current time in the hospital's timezone. */
+export function isFutureOpdSlot(dateStr: string, slotHHMM: string, now = new Date()): boolean {
+  const slotStart = new Date(`${dateStr}T${slotHHMM}:00+05:30`);
+  return !Number.isNaN(slotStart.getTime()) && slotStart.getTime() > now.getTime();
+}
+
+export function hasFutureOpdSlots(dateStr: string, now = new Date()): boolean {
+  return isFutureOpdSlot(dateStr, EVENING_SLOT_STARTS[EVENING_SLOT_STARTS.length - 1], now);
+}
 
 /**
  * Generate standard 15-minute appointment slots based on Cortex OPD Timings
@@ -475,6 +486,7 @@ export async function getAvailableSlots(dateStr: string, doctorName?: string): P
       display,
       period: "morning",
       isBooked: isSlotBooked(slot, bookedSlots),
+      isPast: !isFutureOpdSlot(dateStr, slot),
     };
   });
 
@@ -486,11 +498,12 @@ export async function getAvailableSlots(dateStr: string, doctorName?: string): P
       display,
       period: "evening",
       isBooked: isSlotBooked(slot, bookedSlots),
+      isPast: !isFutureOpdSlot(dateStr, slot),
     };
   });
 
   const allDetailed = [...morningSlots, ...eveningSlots];
-  const availableSlots = allDetailed.filter((s) => !s.isBooked).map((s) => s.slot);
+  const availableSlots = allDetailed.filter((s) => !s.isBooked && !s.isPast).map((s) => s.slot);
 
   return {
     date: dateStr,
@@ -546,6 +559,9 @@ export async function bookAppointment(data: {
   dental_problem?: string; // problem/complaint
   notes?: string;
 }): Promise<string> {
+  if (!isFutureOpdSlot(data.date, data.time)) {
+    throw new Error("SLOT_IN_PAST");
+  }
   const client = getCortexConvexClient();
   const cleanPhone = normalizePhone(data.phone);
   const ageDigits =
